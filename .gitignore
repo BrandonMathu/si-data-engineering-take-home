@@ -22,5 +22,7 @@ Thumbs.db
 # Env
 .env
 
-# data
+# 
 /data/
+pre_README.md
+notes_README.md
