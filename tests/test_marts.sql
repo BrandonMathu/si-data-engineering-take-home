@@ -15,36 +15,46 @@ FROM dim_date;
 -- Test: dim_date has no gaps (sequential dates)
 SELECT 'dim_date_no_gaps' AS test_name,
        'FAIL' AS severity,
-       COUNT(*) = (MAX(date_key) - MIN(date_key) + 1) AS passed,
-       'rows=' || COUNT(*) || ' expected=' || (MAX(date_key) - MIN(date_key) + 1) AS detail
+       COUNT(*) = (MAX(date_key) - MIN(date_key) + 1)
+       AND COUNT(DISTINCT date_key) = COUNT(*) AS passed,
+       'rows=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT date_key)
+       || ' expected=' || (MAX(date_key) - MIN(date_key) + 1) AS detail
 FROM dim_date;
 
 -- Test: dim_member PK unique
 SELECT 'dim_member_pk' AS test_name,
        'FAIL' AS severity,
-       COUNT(*) = COUNT(DISTINCT member_id) AS passed,
-       'total=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT member_id) AS detail
+       COUNT(*) = COUNT(DISTINCT member_id)
+       AND COUNT(*) = COUNT(member_id) AS passed,
+       'total=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT member_id)
+       || ' nulls=' || (COUNT(*) - COUNT(member_id)) AS detail
 FROM dim_member;
 
 -- Test: dim_provider PK unique
 SELECT 'dim_provider_pk' AS test_name,
        'FAIL' AS severity,
-       COUNT(*) = COUNT(DISTINCT provider_id) AS passed,
-       'total=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT provider_id) AS detail
+       COUNT(*) = COUNT(DISTINCT provider_id)
+       AND COUNT(*) = COUNT(provider_id) AS passed,
+       'total=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT provider_id)
+       || ' nulls=' || (COUNT(*) - COUNT(provider_id)) AS detail
 FROM dim_provider;
 
 -- Test: dim_scheme PK unique
 SELECT 'dim_scheme_pk' AS test_name,
        'FAIL' AS severity,
-       COUNT(*) = COUNT(DISTINCT scheme_id) AS passed,
-       'total=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT scheme_id) AS detail
+       COUNT(*) = COUNT(DISTINCT scheme_id)
+       AND COUNT(*) = COUNT(scheme_id) AS passed,
+       'total=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT scheme_id)
+       || ' nulls=' || (COUNT(*) - COUNT(scheme_id)) AS detail
 FROM dim_scheme;
 
 -- Test: fact_claims PK unique
 SELECT 'fact_claims_pk' AS test_name,
        'FAIL' AS severity,
-       COUNT(*) = COUNT(DISTINCT claim_id) AS passed,
-       'total=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT claim_id) AS detail
+       COUNT(*) = COUNT(DISTINCT claim_id)
+       AND COUNT(*) = COUNT(claim_id) AS passed,
+       'total=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT claim_id)
+       || ' nulls=' || (COUNT(*) - COUNT(claim_id)) AS detail
 FROM fact_claims;
 
 -- Test: fact_claims FK to dim_member
@@ -74,8 +84,10 @@ WHERE NOT EXISTS (SELECT 1 FROM dim_scheme d WHERE d.scheme_id = f.scheme_id);
 -- Test: fact_claim_lines PK unique
 SELECT 'fact_claim_lines_pk' AS test_name,
        'FAIL' AS severity,
-       COUNT(*) = COUNT(DISTINCT claim_line_id) AS passed,
-       'total=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT claim_line_id) AS detail
+       COUNT(*) = COUNT(DISTINCT claim_line_id)
+       AND COUNT(*) = COUNT(claim_line_id) AS passed,
+       'total=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT claim_line_id)
+       || ' nulls=' || (COUNT(*) - COUNT(claim_line_id)) AS detail
 FROM fact_claim_lines;
 
 -- Test: fact_claim_lines FK to fact_claims
@@ -89,8 +101,10 @@ WHERE NOT EXISTS (SELECT 1 FROM fact_claims f WHERE f.claim_id = fl.claim_id);
 -- Test: fact_claim_status_history PK unique
 SELECT 'fact_status_history_pk' AS test_name,
        'FAIL' AS severity,
-       COUNT(*) = COUNT(DISTINCT event_id) AS passed,
-       'total=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT event_id) AS detail
+       COUNT(*) = COUNT(DISTINCT event_id)
+       AND COUNT(*) = COUNT(event_id) AS passed,
+       'total=' || COUNT(*) || ' distinct=' || COUNT(DISTINCT event_id)
+       || ' nulls=' || (COUNT(*) - COUNT(event_id)) AS detail
 FROM fact_claim_status_history;
 
 -- Test: fact_claim_status_history FK to fact_claims
@@ -115,3 +129,33 @@ SELECT 'fact_claims_row_count' AS test_name,
        'FAIL' AS severity,
        (SELECT COUNT(*) FROM fact_claims) = (SELECT COUNT(*) FROM stg_claims) AS passed,
        'fact=' || (SELECT COUNT(*) FROM fact_claims) || ' stg=' || (SELECT COUNT(*) FROM stg_claims) AS detail;
+
+-- Test: fact_claim_lines row count matches stg_claim_lines
+SELECT 'fact_claim_lines_row_count' AS test_name,
+       'FAIL' AS severity,
+       (SELECT COUNT(*) FROM fact_claim_lines) = (SELECT COUNT(*) FROM stg_claim_lines) AS passed,
+       'fact=' || (SELECT COUNT(*) FROM fact_claim_lines) || ' stg=' || (SELECT COUNT(*) FROM stg_claim_lines) AS detail;
+
+-- Test: fact_claim_status_history row count matches stg_claim_status_events
+SELECT 'fact_status_history_row_count' AS test_name,
+       'FAIL' AS severity,
+       (SELECT COUNT(*) FROM fact_claim_status_history) = (SELECT COUNT(*) FROM stg_claim_status_events) AS passed,
+       'fact=' || (SELECT COUNT(*) FROM fact_claim_status_history) || ' stg=' || (SELECT COUNT(*) FROM stg_claim_status_events) AS detail;
+
+-- Test: all fact_claims service_dates exist in dim_date
+SELECT 'fact_claims_dates_in_dim' AS test_name,
+       'FAIL' AS severity,
+       COUNT(*) = 0 AS passed,
+       COUNT(*) || ' claims with service_date not in dim_date' AS detail
+FROM fact_claims f
+WHERE f.service_date IS NOT NULL
+AND NOT EXISTS (SELECT 1 FROM dim_date d WHERE d.date_key = f.service_date);
+
+-- Test: all fact_claims submitted_dates exist in dim_date
+SELECT 'fact_claims_submit_dates_in_dim' AS test_name,
+       'FAIL' AS severity,
+       COUNT(*) = 0 AS passed,
+       COUNT(*) || ' claims with submitted_date not in dim_date' AS detail
+FROM fact_claims f
+WHERE f.submitted_date IS NOT NULL
+AND NOT EXISTS (SELECT 1 FROM dim_date d WHERE d.date_key = f.submitted_date);
