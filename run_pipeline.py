@@ -122,9 +122,16 @@ MART_FILES = [
     "fact_claim_status_history.sql",
 ]
 
-ANALYSIS_FILES = sorted([
-    f for f in os.listdir("analysis") if f.endswith(".sql")
-]) if os.path.isdir("analysis") else []
+def get_analysis_files():
+    """Discover analysis queries. Fails if analysis/ is missing or empty."""
+    if not os.path.isdir("analysis"):
+        log("ANALYSIS", "analysis/ directory not found - cannot continue.", level="ERROR")
+        sys.exit(1)
+    files = sorted(f for f in os.listdir("analysis") if f.endswith(".sql"))
+    if not files:
+        log("ANALYSIS", "No .sql files found in analysis/ - cannot continue.", level="ERROR")
+        sys.exit(1)
+    return files
 
 
 def run_stage(con, stage_name, sql_dir, file_list, test_path):
@@ -175,18 +182,28 @@ def main():
     run_stage(con, "MARTS", "sql/marts", MART_FILES, "tests/test_marts.sql")
 
     # Stage 4: Analysis queries
-    if ANALYSIS_FILES:
-        log("ANALYSIS", "Running analysis queries...")
-        for f in ANALYSIS_FILES:
-            path = os.path.join("analysis", f)
-            try:
-                result = con.execute(open(path).read()).fetchdf()
-                rows = len(result)
-                log("ANALYSIS", f"  {f}: {rows} rows returned")
-            except Exception as e:
-                log("ANALYSIS", f"  {f}: ERROR - {e}", level="ERROR")
-                sys.exit(1)
-        log("ANALYSIS", "All analysis queries executed successfully.")
+    analysis_files = get_analysis_files()
+    log("ANALYSIS", "Running analysis queries...")
+    for f in analysis_files:
+        path = os.path.join("analysis", f)
+        try:
+            sql = open(path).read()
+            result = con.execute(sql)
+            columns = [desc[0] for desc in result.description]
+            rows = result.fetchall()
+            log("ANALYSIS", f"  {f}: {len(rows)} rows returned")
+            # Print column headers and rows
+            print()
+            print(f"--- {f} ---")
+            print("  ".join(f"{c:<20s}" for c in columns))
+            print("-" * (22 * len(columns)))
+            for row in rows:
+                print("  ".join(f"{str(v):<20s}" for v in row))
+            print()
+        except Exception as e:
+            log("ANALYSIS", f"  {f}: ERROR - {e}", level="ERROR")
+            sys.exit(1)
+    log("ANALYSIS", "All analysis queries executed successfully.")
 
     elapsed = round(time.time() - start, 1)
     log("PIPELINE", f"Pipeline complete in {elapsed}s")
